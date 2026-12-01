@@ -186,8 +186,10 @@ Without `APPROVAL_NOTIFY_URLS`, actions are refused in both modes.
 
 Install the plugin: copy the folder to `~/.hermes/plugins/homelab-approvals/`, run
 `hermes plugins enable homelab-approvals`, and restart the gateway. It gates the MCP servers named
-in `AGENT_BUS_SERVERS` (default `sonarr,unraid,patch`), reads which tools are destructive from the agents'
-annotations, and asks for every tool if it can't.
+in `AGENT_BUS_SERVERS` (default: every `mcp_servers` entry, minus `AGENT_BUS_UNWATCHED_SERVERS`).
+Only tools annotated `readOnlyHint: true` and `destructiveHint: false` skip the prompt (list cached
+60 s); anything else, including a tool it hasn't seen yet, asks. If it can't read a server's tool
+list, every tool on it asks.
 
 How long Hermes waits for an answer is `approvals.timeout` in `~/.hermes/config.yaml` (seconds,
 default 300). Discord buttons expire sooner: `approvals.discord_prompt_timeout` is capped by Hermes

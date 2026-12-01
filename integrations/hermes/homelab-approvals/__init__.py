@@ -4,13 +4,17 @@ Hermes runs MCP tools without asking. This pre_tool_call hook escalates every de
 tool of the configured agent-bus MCP servers to Hermes's human-approval gate, which shows
 Allow / Deny buttons on Discord to allowed users only. Read-only tools pass straight through.
 
-Which tools are destructive comes from each agent's own MCP annotations (fetched on first use,
-cached 10 minutes). If an agent's tool list can't be read, every tool of that server asks.
+Only tools the agent itself annotates readOnlyHint=true and destructiveHint=false skip the prompt
+(allowlist, fetched on first use, cached 60 seconds). Anything else asks: destructive, half-annotated,
+new or unknown tools, and every tool of a server whose tool list can't be read (or is empty).
 The rule_key is per exact call (tool + argument hash), so "Session" / "Always" can never
 silently cover a different action.
 
 Settings (Hermes .env or environment):
-  AGENT_BUS_SERVERS  comma-separated mcp_servers names to gate (default: sonarr,unraid,patch)
+  AGENT_BUS_SERVERS            comma-separated mcp_servers names to gate (default: every configured
+                               mcp_servers entry; if the config can't be read, every MCP tool asks)
+  AGENT_BUS_UNWATCHED_SERVERS  comma-separated names to leave alone
+  Names match with "-" and "_" treated alike (sonarr-anime = sonarr_anime).
 
 Pair it with APPROVAL_MODE=client on the agents, which then trust this approval and announce
 every action to their audit channel before running it.
@@ -30,7 +34,7 @@ from pathlib import Path
 
 log = logging.getLogger("homelab_approvals")
 
-CACHE_SECONDS = 600
+CACHE_SECONDS = 60
 FETCH_TIMEOUT = 5
 _cache: dict[str, tuple[float, set[str] | None]] = {}
 _lock = threading.Lock()
@@ -52,9 +56,24 @@ def _env() -> dict[str, str]:
     return values
 
 
-def _watched() -> set[str]:
-    raw = _env().get("AGENT_BUS_SERVERS") or "sonarr,unraid,patch"
-    return {s.strip() for s in raw.split(",") if s.strip()}
+def _norm(name: str) -> str:
+    return name.strip().lower().replace("-", "_")
+
+
+def _names(raw: str) -> set[str]:
+    return {_norm(s) for s in raw.split(",") if s.strip()}
+
+
+def _watched() -> set[str] | None:
+    """Normalized server names to gate; None = config unreadable, so gate every MCP tool."""
+    env = _env()
+    if env.get("AGENT_BUS_SERVERS"):
+        return _names(env["AGENT_BUS_SERVERS"])
+    try:
+        return {_norm(k) for k in (_load_config().get("mcp_servers") or {})}
+    except Exception as exc:
+        log.warning("homelab-approvals: can't read Hermes config (%s); every MCP tool will ask", exc)
+        return None
 
 
 def _load_config() -> dict:
@@ -73,7 +92,7 @@ def _server_config(name: str) -> tuple[str, dict[str, str]] | None:
     except Exception as exc:  # caller fails closed
         log.warning("homelab-approvals: can't read Hermes config (%s)", exc)
         return None
-    server = (cfg.get("mcp_servers") or {}).get(name) or {}
+    server = next((v for k, v in (cfg.get("mcp_servers") or {}).items() if _norm(k) == _norm(name)), None) or {}
     if not server.get("url"):
         return None
     env = _env()
@@ -81,11 +100,13 @@ def _server_config(name: str) -> tuple[str, dict[str, str]] | None:
     return expand(server["url"]), {k: expand(v) for k, v in (server.get("headers") or {}).items()}
 
 
-def destructive_tools(server: str) -> set[str] | None:
-    """Names of the server's tools not annotated read-only; None if they can't be read."""
+def read_only_tools(server: str) -> set[str] | None:
+    """Names of the server's tools annotated readOnlyHint=true and destructiveHint=false (the allowlist);
+    None if the list can't be read or is empty."""
+    server = _norm(server)
     with _lock:
         hit = _cache.get(server)
-        if hit and time.time() - hit[0] < CACHE_SECONDS:
+        if hit and 0 <= time.time() - hit[0] < CACHE_SECONDS:
             return hit[1]
     found: set[str] | None = None
     conf = _server_config(server)
@@ -97,7 +118,9 @@ def destructive_tools(server: str) -> set[str] | None:
         try:
             with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as resp:
                 tools = json.load(resp)["result"]["tools"]
-            found = {t["name"] for t in tools if (t.get("annotations") or {}).get("readOnlyHint") is not True}
+            found = {t["name"] for t in tools
+                     if (t.get("annotations") or {}).get("readOnlyHint") is True
+                     and (t.get("annotations") or {}).get("destructiveHint") is False} or None
         except Exception as exc:  # unreachable, auth, bad JSON: fail closed (ask for everything)
             log.warning("homelab-approvals: can't read %s tool annotations (%s); every tool will ask", server, exc)
     with _lock:
@@ -107,20 +130,25 @@ def destructive_tools(server: str) -> set[str] | None:
 
 def pre_tool_call(tool_name: str = "", args: dict | None = None, task_id: str = "", **_kwargs):
     m = re.match(r"^mcp__(.+?)__(.+)$", tool_name or "")
-    if not m or m.group(1) not in _watched():
+    if not m:
         return None
     server, tool = m.groups()
+    if _norm(server) in _names(_env().get("AGENT_BUS_UNWATCHED_SERVERS", "")):
+        return None
+    watched = _watched()
+    if watched is not None and _norm(server) not in watched:
+        return None
     try:
-        destructive = destructive_tools(server)
+        allowed = read_only_tools(server)
     except Exception as exc:  # a hook error must still end in a prompt, never a silent run or a crash
         log.warning("homelab-approvals: %s; asking", exc)
-        destructive = None
-    if destructive is not None and tool not in destructive:
-        return None  # read-only: no prompt
+        allowed = None
+    if allowed is not None and tool in allowed:
+        return None  # confirmed read-only: no prompt
     args = args or {}
     shown = ", ".join(f"{k}={json.dumps(v, default=str)}" for k, v in args.items()) or "no arguments"
     digest = hashlib.sha256(json.dumps(args, sort_keys=True, default=str).encode()).hexdigest()[:16]
-    note = "" if destructive is not None else " (couldn't read the agent's tool list, so every tool asks)"
+    note = "" if allowed is not None else " (couldn't read the agent's tool list, so every tool asks)"
     return {
         "action": "approve",
         "message": f"The {server} agent wants to run {tool}({shown}){note}.",
