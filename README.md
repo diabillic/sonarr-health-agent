@@ -54,9 +54,9 @@ files, or run `RefreshMonitoredDownloads` / `ImportListSync` / `CheckHealth`. Of
 
 ## #announce posts
 
-With `ANNOUNCE_WEBHOOK_URL` set, the agent posts Sonarr's activity to a Discord channel, in place of
-Notifiarr. It reads Sonarr's history every `ANNOUNCE_SECONDS` (60) on its own thread, so posts are at
-most a minute late, and nothing in Sonarr needs configuring.
+With `ANNOUNCE_WEBHOOK_URL` set, the agent posts Sonarr's activity to a Discord channel. It reads
+Sonarr's history every `ANNOUNCE_SECONDS` (60) on its own thread, so posts are at most a minute late,
+and nothing in Sonarr needs configuring.
 
 - **One message per download.** It's posted on grab ("Grabbed", yellow), then edited as the download
   moves on:
@@ -66,7 +66,7 @@ most a minute late, and nothing in Sonarr needs configuring.
 - **Season packs** stay one message, which counts "4 of 12 imported" until every episode is in.
 - **New series** get a "New series added" post (purple) once something has downloaded: a series added
   from a list with no files yet is announced when its first file lands.
-- **What a post shows:** the layout follows Notifiarr's: Episodes, Airs (in the container's `TZ`) and
+- **What a post shows:** Episodes, Airs (in the container's `TZ`) and
   Network, then Size and Quality, then the file's media info (Video: codec, bit depth and HDR; Audio:
   languages, codec and channels; Subtitles: languages), then the episode overview, the poster and the
   fanart. A grab shows the audio languages parsed from the release; the rest of the media info is added
@@ -85,10 +85,9 @@ most a minute late, and nothing in Sonarr needs configuring.
     Discord's reason.
 - **Its state** lives in `announce.json` beside `state.json`.
 
-To replace Notifiarr:
+To set it up:
 1. Create a webhook in the channel (Channel settings → Integrations → Webhooks).
 2. Set it as the `ANNOUNCE_WEBHOOK_URL` secret and redeploy.
-3. Once the posts look right, delete the Notifiarr connection in Sonarr (Settings → Connect).
 
 ## Deployment
 
