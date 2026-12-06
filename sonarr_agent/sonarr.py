@@ -73,6 +73,16 @@ class Sonarr:
                 return records
             page += 1
 
+    def history_page(self, page: int, size: int = 100) -> dict:
+        """One page of history, newest first, with the series and episode of each record."""
+        return self._req("GET", "/history", params={
+            "page": page, "pageSize": size, "sortKey": "id", "sortDirection": "descending",
+            "includeSeries": "true", "includeEpisode": "true"}) or {}
+
+    def library(self) -> list[dict]:
+        """Every series."""
+        return self._req("GET", "/series") or []
+
     def import_lists(self) -> list[dict]:
         return self._req("GET", "/importlist") or []
 
