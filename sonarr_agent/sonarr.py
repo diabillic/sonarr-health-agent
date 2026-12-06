@@ -79,6 +79,10 @@ class Sonarr:
             "page": page, "pageSize": size, "sortKey": "id", "sortDirection": "descending",
             "includeSeries": "true", "includeEpisode": "true"}) or {}
 
+    def media_file(self, file_id: int) -> dict:
+        """One episode file, with its media info (codecs, audio and subtitle languages)."""
+        return self._req("GET", f"/episodefile/{int(file_id)}") or {}
+
     def library(self) -> list[dict]:
         """Every series."""
         return self._req("GET", "/series") or []

@@ -64,10 +64,13 @@ most a minute late, and nothing in Sonarr needs configuring.
   - "Episode upgraded" (blue) when it replaced a file, with old → new quality.
   - "Download failed" (red) when it fails, with the reason.
 - **Season packs** stay one message, which counts "4 of 12 imported" until every episode is in.
-- **New series** get a "New series added" post (purple).
-- **What a post shows:** the layout follows Notifiarr's: Episodes, Airs (in the container's `TZ`),
-  then Release, Size, Quality and Indexer, then the episode overview, the poster and the fanart. The title links to the series when
-  `SONARR_PUBLIC_URL` is set.
+- **New series** get a "New series added" post (purple) once something has downloaded: a series added
+  from a list with no files yet is announced when its first file lands.
+- **What a post shows:** the layout follows Notifiarr's: Episodes, Airs (in the container's `TZ`) and
+  Network, then Size and Quality, then the file's media info (Video: codec, bit depth and HDR; Audio:
+  languages, codec and channels; Subtitles: languages), then the episode overview, the poster and the
+  fanart. A grab shows the audio languages parsed from the release; the rest of the media info is added
+  when the file imports. The title links to the series when `SONARR_PUBLIC_URL` is set.
 - **What it never posts:** history records also hold indexer download links carrying Prowlarr's API key.
   Posts are built from an allow-list of fields, so those links never appear. A download client's failure
   reason is posted with links and `key=value` secrets taken out.
