@@ -53,6 +53,8 @@ jobs:
 
       - name: Render agent.env
         env:
+          ALERT_RELAY_URL: ${{ vars.ALERT_RELAY_URL }}
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
           SONARR_URL: ${{ vars.SONARR_URL }}
           SONARR_PUBLIC_URL: ${{ vars.SONARR_PUBLIC_URL }}
           DRY_RUN: ${{ vars.DRY_RUN || 'true' }}
@@ -83,7 +85,7 @@ jobs:
           mkdir -p stage/context
           cp -r sonarr_agent requirements.txt Dockerfile .dockerignore stage/context/
           (umask 077; : > stage/agent.env)
-          for v in SONARR_URL SONARR_PUBLIC_URL DRY_RUN INTERVAL_MINUTES HEALTH_IGNORE STALL_MINUTES \
+          for v in ALERT_RELAY_URL ALERT_TOKEN SONARR_URL SONARR_PUBLIC_URL DRY_RUN INTERVAL_MINUTES HEALTH_IGNORE STALL_MINUTES \
                    MASS_STALL_THRESHOLD OPENCODE_MODEL OPENCODE_BASE_URL LLM_ACTIONS AGENT_BUS_PORT BOT_ALERT_URL AGENT_BUS_TOKEN APPROVAL_NOTIFY_URLS APPROVAL_MODE \
                    SONARR_API_KEY OPENCODE_API_KEY NOTIFY_URLS \
                    ANNOUNCE_WEBHOOK_URL ANNOUNCE_SECONDS ANNOUNCE_MAX_AGE_HOURS ANNOUNCE_NAME; do
