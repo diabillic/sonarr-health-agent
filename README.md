@@ -13,6 +13,7 @@ Actions on a self-hosted runner in a second LXC.
 | Import blocked, clean files available | `trackedDownloadState=importBlocked`; manual-import candidates have series + episodes and no rejections (e.g. "matched to series by ID") | `ManualImport` command for those files (samples etc. left behind) |
 | Import blocked, release is useless | Every candidate permanently rejected as not-an-upgrade / sample / already imported | Remove from SABnzbd + blocklist, no re-search |
 | Import blocked, anything else | Unknown rejection, no files visible (path mapping) | Escalate |
+| Files gone | A queue message says the path "does not exist or is not accessible", still there after `IMPORT_PENDING_MINUTES` | Remove from the Sonarr queue only: no blocklist, no re-search, and the job stays in the download client in case it's a path mapping problem |
 | Stuck importing | `importPending`/`importing` for `IMPORT_PENDING_MINUTES` | `RefreshMonitoredDownloads` once; escalate at 3× threshold |
 | Failed in SABnzbd but not processed | `failedPending` for `FAILED_PENDING_MINUTES` | Remove + blocklist + search again |
 | Stalled download | `sizeleft` unchanged for `STALL_MINUTES` | Remove + blocklist + search again |

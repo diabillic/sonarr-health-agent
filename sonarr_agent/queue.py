@@ -29,6 +29,9 @@ DISCARDABLE_REJECTIONS = (
     "already imported",
 )
 
+# Sonarr can't reach the download's files (deleted or moved): the item never clears on its own.
+MISSING_PATH = "does not exist or is not accessible"
+
 
 def _messages(rec: dict) -> list[str]:
     out = [f"{m.get('title', '')}: {', '.join(m.get('messages') or [])}".strip(": ") for m in rec.get("statusMessages") or []]
@@ -58,7 +61,11 @@ class QueueChecker:
         for dl_id, recs in groups.items():
             rec = recs[0]
             tstate = rec.get("trackedDownloadState")
-            if tstate == "importBlocked":
+            if any(MISSING_PATH in m.lower() for r in recs for m in _messages(r)):
+                f = self._missing_path(dl_id, rec)
+                if f:
+                    findings.append(f)
+            elif tstate == "importBlocked":
                 findings.append(self._blocked(dl_id, rec))
             elif tstate in ("importPending", "importing"):
                 f = self._pending(dl_id, rec, tstate)
@@ -168,6 +175,16 @@ class QueueChecker:
             return None
         return self._remove(dl_id, rec, blocklist=True, redownload=True, why=f"failed in download client ({'; '.join(_messages(rec)) or 'no detail'})")
 
+    # --- files gone ---
+
+    def _missing_path(self, dl_id: str, rec: dict) -> Finding | None:
+        age_min = (self.now - self.state.first_seen(f"dl:{dl_id}|missing", self.now)) / 60
+        if age_min < self.cfg.import_pending_minutes:
+            return None  # give a share that dropped out briefly time to come back
+        # Queue only: the client keeps the job, in case the path is a mapping problem.
+        return self._remove(dl_id, rec, blocklist=False, redownload=False, client=False,
+                            why=f"path does not exist or is not accessible for {age_min:.0f} min")
+
     # --- stalled downloads ---
 
     def _is_stalled(self, dl_id: str, rec: dict) -> bool:
@@ -203,12 +220,14 @@ class QueueChecker:
 
     # --- shared ---
 
-    def _remove(self, dl_id: str, rec: dict, *, blocklist: bool, redownload: bool, why: str) -> Finding:
+    def _remove(self, dl_id: str, rec: dict, *, blocklist: bool, redownload: bool, why: str, client: bool = True) -> Finding:
         title = rec.get("title", dl_id)
         verb = "blocklisted and re-searched" if redownload else ("removed and blocklisted" if blocklist else "removed")
+        if not client:
+            verb = "removed from the Sonarr queue"
         if self.cfg.dry_run:
             return Finding(f"dl:{dl_id}", f"[dry run] '{title}' would be {verb}: {why}.", "info", resolved=True)
-        self.sonarr.remove_queue_item(rec["id"], remove_from_client=True, blocklist=blocklist, skip_redownload=not redownload)
+        self.sonarr.remove_queue_item(rec["id"], remove_from_client=client, blocklist=blocklist, skip_redownload=not redownload)
         self.state["progress"].pop(dl_id, None)
         return Finding(f"dl:{dl_id}", f"'{title}' {verb}: {why}.", "info", resolved=True)
 

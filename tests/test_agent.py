@@ -219,6 +219,26 @@ def test_import_blocked_no_files_escalates_as_path_problem(tmp_path):
     assert f.escalate and "remote path mapping" in f.summary
 
 
+def test_missing_path_removed_from_queue_only_after_grace(tmp_path):
+    c = cfg(tmp_path, import_pending_minutes=30)
+    st = State(c.state_path)
+    msg = [{"title": "x.mkv", "messages": ["Import failed, path does not exist or is not accessible by Sonarr: /data/x"]}]
+    s = FakeSonarr(queue=[q(1, "a", status="warning", trackedDownloadState="importPending", statusMessages=msg)])
+    assert check_queue(s, st, c, [], NOW) == []
+    assert s.calls == []
+    [f] = check_queue(s, st, c, [], NOW + timedelta(minutes=31))
+    assert f.resolved and "Sonarr queue" in f.summary
+    assert s.calls == [("remove", 1, {"remove_from_client": False, "blocklist": False, "skip_redownload": True})]
+
+
+def test_missing_path_dry_run_changes_nothing(tmp_path):
+    c = cfg(tmp_path, import_pending_minutes=0, dry_run=True)
+    msg = [{"title": "", "messages": ["Path does not exist or is not accessible"]}]
+    s = FakeSonarr(queue=[q(1, "a", status="completed", trackedDownloadState="importBlocked", statusMessages=msg)])
+    [f] = check_queue(s, State(c.state_path), c, [], NOW)
+    assert f.summary.startswith("[dry run]") and s.calls == []
+
+
 def test_import_pending_nudged_then_escalated(tmp_path):
     c = cfg(tmp_path, import_pending_minutes=30)
     st = State(c.state_path)
